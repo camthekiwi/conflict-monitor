@@ -1,17 +1,12 @@
 {
-  "name": "argus9-project",
-  "version": "1.0.0",
+  "name": "argus9",
+  "version": "2.0.0",
   "private": true,
-  "workspaces": [
-    "backend",
-    "frontend",
-    "shared"
-  ],
+  "description": "ARGUS-9 conflict escalation monitor — FastAPI + TimescaleDB backend, Vite/TS frontend",
   "scripts": {
-    "dev:backend": "npm run dev --workspace=backend",
-    "dev:frontend": "npm run dev --workspace=frontend",
-    "build:backend": "npm run build --workspace=backend",
-    "build:frontend": "npm run build --workspace=frontend",
-    "start:backend": "npm run start --workspace=backend"
+    "dev": "npm --prefix frontend run dev",
+    "build": "npm --prefix frontend run build",
+    "backend": "docker compose up --build",
+    "db": "docker compose up -d db"
   }
 }

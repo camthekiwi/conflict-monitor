@@ -1,0 +1,13 @@
+[project]
+name = "argus9-backend"
+version = "2.0.0"
+description = "ARGUS-9 conflict-escalation ingestion and two-speed scoring engine"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"

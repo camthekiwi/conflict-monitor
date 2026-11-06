@@ -1,46 +1,13 @@
-import { DashboardState } from '../../shared/types.js';
+import type { DashboardState, MethodologyResponse } from './types';
 
-const API_BASE = 'http://localhost:3000';
+// Vite proxies /api -> backend (see vite.config.ts). Override with VITE_API_BASE.
+const API_BASE = (import.meta.env.VITE_API_BASE ?? '').replace(/\/$/, '');
 
-export async function fetchDashboardState(): Promise<DashboardState> {
-  const res = await fetch(`${API_BASE}/api/state`);
-  if (!res.ok) {
-    throw new Error(`Failed to fetch dashboard state: ${res.statusText}`);
-  }
-  return res.json() as Promise<DashboardState>;
+async function getJson<T>(path: string): Promise<T> {
+  const res = await fetch(`${API_BASE}${path}`, { headers: { Accept: 'application/json' } });
+  if (!res.ok) throw new Error(`${path} -> ${res.status} ${res.statusText}`);
+  return res.json() as Promise<T>;
 }
 
-export function connectLiveStream(
-  onWelcome: (msg: string) => void,
-  onUpdate: (state: DashboardState) => void,
-  onError: () => void
-): () => void {
-  const eventSource = new EventSource(`${API_BASE}/api/live`);
-
-  eventSource.addEventListener('welcome', (e) => {
-    try {
-      const data = JSON.parse(e.data) as { message: string };
-      onWelcome(data.message);
-    } catch (err) {
-      console.error('Error parsing welcoming event:', err);
-    }
-  });
-
-  eventSource.addEventListener('update', (e) => {
-    try {
-      const data = JSON.parse(e.data) as DashboardState;
-      onUpdate(data);
-    } catch (err) {
-      console.error('Error parsing live update:', err);
-    }
-  });
-
-  eventSource.onerror = (err) => {
-    console.error('SSE Connection error:', err);
-    onError();
-  };
-
-  return () => {
-    eventSource.close();
-  };
-}
+export const fetchState = () => getJson<DashboardState>('/api/state');
+export const fetchMethodology = () => getJson<MethodologyResponse>('/api/methodology');

@@ -1,9 +1,21 @@
+// Mirrors backend/app/schemas.py
+
 export type RiskBand = 'NOMINAL' | 'GUARDED' | 'ELEVATED' | 'HIGH' | 'SEVERE';
+export type DomainStatus = 'ACTIVE' | 'NO_LIVE_FEED';
+export type View = 'RADAR' | 'GLOBE';
+export type Tab = 'SIGNALS' | 'BRIEF' | 'AUDIT';
+
+export interface DomainIndicatorRef {
+  source: string;
+}
 
 export interface SectorDomainDetail {
-  status: 'ACTIVE' | 'NO_LIVE_FEED';
+  status: DomainStatus;
   score: number | null;
-  indicators: { source: string }[];
+  band: RiskBand | null;
+  weight: number;
+  indicators: DomainIndicatorRef[];
+  note: string | null;
 }
 
 export interface Sector {
@@ -12,12 +24,15 @@ export interface Sector {
   latitude: number;
   longitude: number;
   risk: number;
-  prevRisk: number | null;
+  prevRisk: number;
   delta: number;
+  band: RiskBand;
   lastUpdated: string;
+
   structuralPrior: number;
-  fastLayerScore: number;
+  fastLayerScore: number | null;
   clusterMultiplier: number;
+  dataCompleteness: number;
   domainBreakdown: Record<string, SectorDomainDetail>;
   integratedSources: string[];
   unintegratedSources: string[];
@@ -30,7 +45,7 @@ export interface DomainTelemetry {
   label: string;
   unit: string;
   value: number;
-  prevValue: number | null;
+  prevValue: number;
   delta: number;
   status: RiskBand;
   history: number[];
@@ -55,12 +70,26 @@ export interface BriefCard {
 }
 
 export interface DashboardState {
+  generatedAt: string;
   compositeRisk: number;
   prevComposite: number;
   bandName: RiskBand;
   assessmentText: string;
+  dataCompleteness: number;
   sectors: Sector[];
   domains: DomainTelemetry[];
   logs: LogLine[];
   briefs: BriefCard[];
+}
+
+export interface MethodologyResponse {
+  version: string;
+  title: string;
+  structuralPriorWeight: number;
+  behavioralWeight: number;
+  normalization: string;
+  domainWeights: Record<string, number>;
+  clusteringSynergyPenalty: string;
+  deEscalationLag: string;
+  missingDataPolicy: string;
 }
