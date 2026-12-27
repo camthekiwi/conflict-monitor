@@ -47,7 +47,7 @@ class Settings(BaseSettings):
 
     # --- External feeds ---
     fred_api_key: str = ""
-    gdelt_lastupdate_url: str = "http://data.gdeltproject.org/gdeltv2/lastupdate.txt"
+    gdelt_lastupdate_url: str = "https://data.gdeltproject.org/gdeltv2/lastupdate.txt"
     fred_series_url: str = "https://api.stlouisfed.org/fred/series/observations"
     portwatch_chokepoints_url: str = (
         "https://services9.arcgis.com/weJ1QsnbMRnG6iGv/arcgis/rest/services/"

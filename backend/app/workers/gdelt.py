@@ -17,6 +17,7 @@ import io
 import logging
 import statistics
 import zipfile
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -52,11 +53,20 @@ def _to_float(value: str) -> float | None:
 
 
 async def _get_capped(client: httpx.AsyncClient, url: str, limit: int) -> bytes:
-    """Download ``url``, giving up as soon as the body passes ``limit`` bytes."""
+    """Download ``url``, giving up as soon as the body passes ``limit`` bytes.
+
+    Compressed responses are refused, because a small one could unpack to any size
+    before it is counted. Redirects are refused too: one could lead to another host.
+    """
     body = bytearray()
-    async with client.stream("GET", url) as resp:
+    async with client.stream(
+        "GET", url, headers={"Accept-Encoding": "identity"}, follow_redirects=False
+    ) as resp:
         resp.raise_for_status()
-        async for chunk in resp.aiter_bytes():
+        encoding = resp.headers.get("content-encoding", "identity").strip().lower()
+        if encoding != "identity":
+            raise ValueError(f"GDELT sent a compressed response ({encoding!r})")
+        async for chunk in resp.aiter_raw():
             body += chunk
             if len(body) > limit:
                 raise ValueError(f"GDELT download is over {limit} bytes")
@@ -69,6 +79,9 @@ def _unzip_csv(zip_bytes: bytes, limit: int) -> bytes:
         name = next((n for n in zf.namelist() if n.lower().endswith(".csv")), None)
         if name is None:
             raise ValueError("no CSV member in GDELT export zip")
+        # Other methods can unpack a whole huge block before the limit below applies.
+        if zf.getinfo(name).compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            raise ValueError("GDELT export zip uses an unexpected compression method")
         # The size in the ZIP header can lie, so count what actually comes out.
         with zf.open(name) as member:
             data = member.read(limit + 1)
@@ -77,21 +90,33 @@ def _unzip_csv(zip_bytes: bytes, limit: int) -> bytes:
     return data
 
 
+def _export_url(listed: str) -> str:
+    """Return the listed export address as HTTPS, if it is on the manifest's own host.
+
+    The manifest lists plain HTTP addresses, but the same files are served over HTTPS.
+    """
+    parts = urlsplit(listed)
+    host = urlsplit(settings.gdelt_lastupdate_url).hostname
+    if parts.scheme not in ("http", "https") or parts.hostname != host:
+        raise ValueError(f"GDELT manifest points to an unexpected address: {listed!r}")
+    return f"https://{host}{parts.path}"
+
+
 async def _fetch_latest_csv(client: httpx.AsyncClient) -> bytes:
     raw = await _get_capped(client, settings.gdelt_lastupdate_url, _MAX_MANIFEST_BYTES)
     manifest = raw.decode("utf-8", errors="replace")
     first_line = manifest.splitlines()[0].strip()
     parts = first_line.split()
-    if len(parts) < 3 or not parts[2].startswith("http"):
+    if len(parts) < 3:
         raise ValueError(f"unexpected GDELT manifest line: {first_line!r}")
-    zip_url = parts[2]
+    zip_url = _export_url(parts[2])
     log.info("downloading %s", zip_url.rsplit("/", 1)[-1])
     return _unzip_csv(await _get_capped(client, zip_url, _MAX_ZIP_BYTES), _MAX_CSV_BYTES)
 
 
 async def ingest_gdelt() -> None:
     try:
-        async with httpx.AsyncClient(timeout=60, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=60) as client:
             csv_bytes = await _fetch_latest_csv(client)
     except Exception:  # noqa: BLE001 - worker must never crash the scheduler
         log.exception("GDELT fetch failed")

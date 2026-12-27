@@ -1,5 +1,6 @@
 # ARGUS-9 backend — Python FastAPI ingestion & scoring engine
-fastapi==0.115.6
+fastapi==0.168.0
+starlette==1.10.0
 uvicorn[standard]==0.34.0
 httpx==0.28.1
 asyncpg==0.30.0
