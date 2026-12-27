@@ -36,6 +36,11 @@ _COL_ACTION_LAT = 56
 _COL_ACTION_LON = 57
 _MIN_COLS = 58
 
+# Far above a normal 15-minute export; anything larger is corrupt or tampered with.
+_MAX_MANIFEST_BYTES = 64 * 1024
+_MAX_ZIP_BYTES = 20 * 1024 * 1024
+_MAX_CSV_BYTES = 100 * 1024 * 1024
+
 _CONFLICT_ROOTS = {"14", "15", "16", "17", "18", "19", "20"}
 
 
@@ -46,20 +51,42 @@ def _to_float(value: str) -> float | None:
         return None
 
 
+async def _get_capped(client: httpx.AsyncClient, url: str, limit: int) -> bytes:
+    """Download ``url``, giving up as soon as the body passes ``limit`` bytes."""
+    body = bytearray()
+    async with client.stream("GET", url) as resp:
+        resp.raise_for_status()
+        async for chunk in resp.aiter_bytes():
+            body += chunk
+            if len(body) > limit:
+                raise ValueError(f"GDELT download is over {limit} bytes")
+    return bytes(body)
+
+
+def _unzip_csv(zip_bytes: bytes, limit: int) -> bytes:
+    """Return the CSV in the export ZIP, never unpacking more than ``limit`` bytes."""
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        name = next((n for n in zf.namelist() if n.lower().endswith(".csv")), None)
+        if name is None:
+            raise ValueError("no CSV member in GDELT export zip")
+        # The size in the ZIP header can lie, so count what actually comes out.
+        with zf.open(name) as member:
+            data = member.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"GDELT CSV unpacks to over {limit} bytes")
+    return data
+
+
 async def _fetch_latest_csv(client: httpx.AsyncClient) -> bytes:
-    manifest = (await client.get(settings.gdelt_lastupdate_url)).text
+    raw = await _get_capped(client, settings.gdelt_lastupdate_url, _MAX_MANIFEST_BYTES)
+    manifest = raw.decode("utf-8", errors="replace")
     first_line = manifest.splitlines()[0].strip()
     parts = first_line.split()
     if len(parts) < 3 or not parts[2].startswith("http"):
         raise ValueError(f"unexpected GDELT manifest line: {first_line!r}")
     zip_url = parts[2]
     log.info("downloading %s", zip_url.rsplit("/", 1)[-1])
-    zip_bytes = (await client.get(zip_url)).content
-    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
-        name = next((n for n in zf.namelist() if n.lower().endswith(".csv")), None)
-        if name is None:
-            raise ValueError("no CSV member in GDELT export zip")
-        return zf.read(name)
+    return _unzip_csv(await _get_capped(client, zip_url, _MAX_ZIP_BYTES), _MAX_CSV_BYTES)
 
 
 async def ingest_gdelt() -> None:

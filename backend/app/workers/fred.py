@@ -36,8 +36,11 @@ async def ingest_fred() -> None:
             resp = await client.get(settings.fred_series_url, params=params)
             resp.raise_for_status()
             data = resp.json()
-    except Exception:  # noqa: BLE001
-        log.exception("FRED fetch failed")
+    except Exception as exc:  # noqa: BLE001
+        # httpx errors quote the request URL, which holds the API key, so never log the
+        # message or traceback here.
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else "none"
+        log.error("FRED fetch failed (%s, HTTP status %s)", type(exc).__name__, status)
         await db.set_indicator_live("mkt_fred_vix", False)
         return
 

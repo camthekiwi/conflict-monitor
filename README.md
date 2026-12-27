@@ -114,7 +114,7 @@ random or templated generation.
 ### Backend + database (Docker)
 
 ```bash
-cp .env.template .env          # add FRED_API_KEY if you have one
+cp .env.template .env          # set POSTGRES_PASSWORD; add FRED_API_KEY if you have one
 docker compose up --build      # starts TimescaleDB + FastAPI on :8000
 ```
 

@@ -18,8 +18,8 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     # --- Database ---
-    # Standard libpq URL. docker-compose provides this; local dev falls back to localhost.
-    database_url: str = "postgresql://argus:argus@localhost:5432/argus9"
+    # Standard libpq URL, with the password. docker-compose or .env provides it.
+    database_url: str = "postgresql://argus@localhost:5432/argus9"
     db_pool_min: int = 2
     db_pool_max: int = 10
 
